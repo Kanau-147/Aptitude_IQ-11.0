@@ -14,7 +14,7 @@ After submission, the app grades against saved answer keys and shows worked solu
 
 ## Monitoring
 
-A monitored challenge requires a camera, microphone, and fullscreen browser support. The browser estimates head direction with MediaPipe and measures sustained sound volume with Web Audio. Look-away is reported after one continuous second beyond the calibrated head-angle threshold. Missing or multiple faces use 3.5 seconds, and sustained noise uses 2.5 seconds. There is an eight-second cooldown between warnings. The third recorded warning submits the exam. The app saves warning types and times with the attempt.
+A monitored challenge requires a camera, microphone, and fullscreen browser support. The browser estimates head direction with MediaPipe and measures sustained sound volume with Web Audio. Look-away is reported after one continuous second beyond the calibrated head-angle threshold. Missing or multiple faces and sustained noise also use one second. There is a one-second cooldown between warnings. The third recorded warning submits the exam. The app saves warning types and times with the attempt.
 
 ## AI providers
 
