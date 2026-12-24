@@ -73,6 +73,8 @@
 .question-review textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid #c9dcd0;border-radius:8px;font-size:16px;resize:vertical;color:var(--ink);background:#fff}
 .question-review label{font-weight:650}
 .question-review .lab-focus{overflow-wrap:anywhere}
+.preparation-status{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:11px 12px;border-radius:10px;background:#e9f3f7;color:#245773;font-size:12px;line-height:1.5}
+.preparation-status svg{margin-top:1px}
 /* Modern Campus dashboard */
 .content-dashboard{--campus-blue:#265b85;--campus-teal:#087a76;--campus-coral:#c06d4e}
 .content-dashboard>.page-heading h1{font-size:clamp(27px,3vw,41px);line-height:1.18;font-weight:750;letter-spacing:-.045em}
