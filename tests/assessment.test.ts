@@ -27,7 +27,7 @@ before(async () => {
 });
 after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); db.close(); fs.rmSync(temp, { recursive: true, force: true }); });
   const realFetch=globalThis.fetch;
-  const variables=['GROQ_API_KEY','MISTRAL_API_KEY','GEMINI_API_KEY','OPENROUTER_API_KEY'];
+  const variables=['GROQ_API_KEY','MISTRAL_API_KEY','GEMINI_API_KEY','OPENROUTER_API_KEY','OLLAMA_BASE_URL','OLLAMA_API_KEY','OLLAMA_MODEL'];
   const configs=variables.map(k=>process.env[k]);
   let mismatch=false;
   let limitGroq=false,limitMistral=false,mistralCalls=0;

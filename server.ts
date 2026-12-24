@@ -936,7 +936,7 @@ async function callOpenAICompatibleChat(opts: {
       temperature: 0.15,
       max_tokens: 4096,
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(opts.provider === 'ollama' ? 180_000 : 45_000),
   });
 
   if (!resp.ok) {
