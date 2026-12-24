@@ -1,5 +1,5 @@
 import { providerMessage } from './providerStatus.ts';
-import { generateChallenge, generateDrill, isCategory, practiceConcepts, tracks, type Model } from './gate.ts';
+import { generateChallenge, generateDrill, isCategory, practiceConcepts, tracks, type ChallengeCheckpoint, type Model } from './gate.ts';
 import { registerLearning, type Trace } from './learning.ts';
 import crypto from 'node:crypto';
 import type { Express, Request } from 'express';
@@ -14,6 +14,7 @@ const eventTypes = new Set(['look-away', 'no-face', 'multiple-faces', 'noise', '
 export function registerAssessments(app: Express, db: Database.Database | DatabaseSync, account: (req: Request) => { id: number } | null, match: (a: string, b: string) => boolean, aiFeedback: (prompt: string) => Promise<string>, gateModel: Model) {
   db.exec(`CREATE TABLE IF NOT EXISTS assessments (id TEXT PRIMARY KEY, owner INTEGER NOT NULL, category TEXT NOT NULL, duration INTEGER NOT NULL, deadline INTEGER NOT NULL, questions TEXT NOT NULL, answers TEXT NOT NULL DEFAULT '{}', events TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'active', reason TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS question_reports (owner INTEGER NOT NULL, exam TEXT NOT NULL, question TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(owner,exam,question))`);
+  db.exec(`CREATE TABLE IF NOT EXISTS challenge_checkpoints (owner INTEGER PRIMARY KEY, request_key TEXT NOT NULL, checkpoint TEXT NOT NULL, expires INTEGER NOT NULL)`);
   app.use('/api/assessment', (req, res, next) => {
     if (!account(req)) { res.status(401).json({ ok: false, error: 'Please sign in to take an assessment.' }); return; }
     next();
@@ -103,8 +104,13 @@ export function registerAssessments(app: Express, db: Database.Database | Databa
     }
     const now=Date.now();
     for(const [id,draft] of drafts)if(draft.expires<=now)drafts.delete(id);
+    const requestKey=JSON.stringify({category,track,penalty,duration:duration??null});
+    const saved=db.prepare('SELECT request_key,checkpoint,expires FROM challenge_checkpoints WHERE owner=?').get(owner) as {request_key:string;checkpoint:string;expires:number}|undefined;
+    if(saved&&(saved.expires<=now||saved.request_key!==requestKey))db.prepare('DELETE FROM challenge_checkpoints WHERE owner=?').run(owner);
+    const checkpoint:ChallengeCheckpoint=saved&&saved.expires>now&&saved.request_key===requestKey
+      ?JSON.parse(saved.checkpoint) as ChallengeCheckpoint:{blueprint:[],completed:[],rejected:[]};
     generating.add(owner);
-    preparation.set(owner,{verified:0,total:duration===undefined?6:examQuestionCount(duration)});
+    preparation.set(owner,{verified:checkpoint.completed.length,total:duration===undefined?6:examQuestionCount(duration)});
     try{
       const rows=db.prepare("SELECT questions FROM assessments WHERE owner=? AND category=? ORDER BY created DESC LIMIT 5").all(owner,category) as {questions:string}[];
       const past=rows.flatMap(r=>(JSON.parse(r.questions) as Question[]).map(q=>q.question));
@@ -115,11 +121,14 @@ export function registerAssessments(app: Express, db: Database.Database | Databa
       }
       const questions=await generateChallenge(gateModel,category,track,penalty,past,duration===undefined?undefined:examQuestionCount(duration),(verified,total)=>{
         preparation.set(owner,{verified,total});
-      });
+      },checkpoint);
+      db.prepare('DELETE FROM challenge_checkpoints WHERE owner=?').run(owner);
       const token=crypto.randomUUID();
       drafts.set(owner,{token,category,track,penalty,duration,questions,expires:Date.now()+20*60000});
       res.json({ok:true,token,count:questions.length});
     }catch(error){
+      if(checkpoint.blueprint.length)db.prepare('INSERT OR REPLACE INTO challenge_checkpoints(owner,request_key,checkpoint,expires) VALUES(?,?,?,?)')
+        .run(owner,requestKey,JSON.stringify(checkpoint),Date.now()+24*60*60*1000);
       res.status(503).json({ok:false,error:providerMessage(error,'Could not prepare a verified question set. Try again in a moment.')});
     }finally{
       generating.delete(owner);

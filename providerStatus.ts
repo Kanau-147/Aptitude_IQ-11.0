@@ -7,7 +7,7 @@ export class ProviderUnavailable extends Error {
 }
 export class ChallengeVerificationIncomplete extends Error {
   constructor(verified:number,total:number){
-    super(`Verified ${verified} of ${total} questions. Try again to prepare a complete set.`);
+    super(`Verified ${verified} of ${total} questions. Retry to keep these and fill the missing slots.`);
   }
 }
 

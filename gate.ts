@@ -60,6 +60,7 @@ export function isCategory(value:unknown):value is AptitudeTrack|'mixed'|'gate'{
   return typeof value==='string' && (value==='mixed'||value==='gate'||Object.hasOwn(aptitudeTracks,value));
 }
 type BlueprintItem={subject:string;topic:string;skill:string;kind:string;difficulty:string};
+export type ChallengeCheckpoint={blueprint:BlueprintItem[];completed:Array<[number,Item]>;rejected:Array<[number,{reason:string;stem?:string}]>};
 function aptitudeBlueprint(category:AptitudeTrack|'mixed',size:number):BlueprintItem[]{
   const groups:AptitudeTrack[]=category==='mixed'?['quantitative','reasoning','verbal']:[category];
   return groups.flatMap((group,index)=>{
@@ -74,13 +75,13 @@ function aptitudeBlueprint(category:AptitudeTrack|'mixed',size:number):Blueprint
     });
   });
 }
-export async function generateChallenge(model:Model,category:string,track:string,penalty:boolean,previous:string[],size=6,onProgress?:(verified:number,total:number)=>void){
+export async function generateChallenge(model:Model,category:string,track:string,penalty:boolean,previous:string[],size=6,onProgress?:(verified:number,total:number)=>void,checkpoint?:ChallengeCheckpoint){
   if(!isCategory(category))throw Error('Unknown category');
   const mixed=track==='Mixed';
   if(category==='gate'&&!mixed&&!tracks.includes(track))throw Error('Unknown track');
   const selected=mixed?tracks:[track];
   const trackOffset=mixed&&category==='gate'?randomInt(tracks.length):0;
-  const blueprint:BlueprintItem[]=category!=='gate'?aptitudeBlueprint(category,size):selected.flatMap((topic,index)=>{
+  const blueprint:BlueprintItem[]=checkpoint?.blueprint.length?checkpoint.blueprint:category!=='gate'?aptitudeBlueprint(category,size):selected.flatMap((topic,index)=>{
     const list=skills[tracks.indexOf(topic)];
     const offset=randomInt(list.length);
     const count=Math.floor(size/selected.length)+((index+trackOffset)%selected.length<size%selected.length?1:0);
@@ -90,13 +91,15 @@ export async function generateChallenge(model:Model,category:string,track:string
       difficulty:i%2?'Hard':'Medium',
     }));
   });
+  if(checkpoint)checkpoint.blueprint=blueprint;
   const stemKey=(text:string)=>normalize(text.replace(/\p{N}+/gu,'0'));
-  const used=new Set(previous.map(stemKey));
-  const completed=new Map<number,Item>();
-  onProgress?.(0,blueprint.length);
-  const rejected=new Map<number,{reason:string;stem?:string}>();
+  const completed=new Map<number,Item>(checkpoint?.completed??[]);
+  const used=new Set([...previous,...Array.from(completed.values(),q=>q.question)].map(stemKey));
+  onProgress?.(completed.size,blueprint.length);
+  const rejected=new Map<number,{reason:string;stem?:string}>(checkpoint?.rejected??[]);
   const reject=(index:number,reason:string,item?:Item)=>{
     rejected.set(index,{reason,stem:item?.question.slice(0,180)??rejected.get(index)?.stem});
+    if(checkpoint)checkpoint.rejected=[...rejected];
   };
   const slots=blueprint.map((entry,index)=>({entry,index,attempts:0}));
   const maxRounds=Math.ceil(blueprint.length/questionBatchSize)+extraVerificationRounds;
@@ -149,7 +152,9 @@ Problems: ${JSON.stringify(candidates.map(({item:{question,kind,options}})=>({qu
           return;
         }
         completed.set(index,{...item,step_by_step:result.solution.trim()});
+        if(checkpoint)checkpoint.completed=[...completed];
         rejected.delete(index);
+        if(checkpoint)checkpoint.rejected=[...rejected];
         used.add(stemKey(item.question));
       });
       onProgress?.(completed.size,blueprint.length);

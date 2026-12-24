@@ -8,7 +8,7 @@ Install Node.js 24 or later. Extract the full project and run `START-WINDOWS.cmd
 
 ## Student workflow
 
-Create an account, read a guide or ask the tutor, complete a Daily Practice session, and take a timed challenge. Challenges offer 10, 15, 20, or 30 questions according to the selected duration. GATE practice offers mixed and focused tracks. An AI author creates each question and a separate review call checks its answer before the exam starts. Accepted questions stay in place while missing slots are retried. The preparation screen shows the verified count.
+Create an account, read a guide or ask the tutor, complete a Daily Practice session, and take a timed challenge. Challenges offer 10, 15, 20, or 30 questions according to the selected duration. GATE practice offers mixed and focused tracks. An AI author creates each question and a separate review call checks its answer before the exam starts. Accepted questions stay in place while missing slots are retried. If preparation stops early, a retry with the same category, track, and duration resumes its verified questions for up to 24 hours. The preparation screen shows the verified count.
 
 After submission, the app grades against saved answer keys and shows worked solutions. Students can report a problematic question from the result review. The Learning Lab uses past accuracy, recent answers, and time since practice to recommend up to three Daily Practice topics. Daily completion is saved per account and UTC day. Make It Fail has built-in reasoning cases and an optional AI review for a student's own question.
 
