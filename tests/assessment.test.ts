@@ -354,3 +354,25 @@ it('protects deployed AI endpoints and limits repeated requests per signed-in ac
     delete process.env.PUBLIC_AI_GUARD;
   }
 });
+
+it('starts and scores a complete ready challenge without exposing its answer key',async()=>{
+  assert.equal((await request('/assessment/prepare-ready',{category:'gate',track:'Spatial',duration:30},'')).status,401);
+  const listed=await request('/assessment/ready-topics?category=gate&track=Spatial');
+  assert.equal(listed.status,200);
+  assert.ok(listed.data.topics.some((item:{topic:string})=>item.topic==='Mensuration'));
+  const draft=await request('/assessment/prepare-ready',{category:'gate',track:'Spatial',duration:30,negative:true,topic:'Mensuration'});
+  assert.equal(draft.status,200);
+  assert.equal(draft.data.count,30);
+  assert.equal(draft.data.mode,'ready');
+  const started=await request('/assessment/start',{category:'gate',track:'Spatial',duration:30,negative:true,draft:draft.data.token});
+  assert.equal(started.status,200);
+  assert.equal(started.data.questions.length,30);
+  assert.ok(started.data.questions.some((q:{topic:string})=>q.topic==='Mensuration'));
+  assert.ok(started.data.questions.every((q:{answer?:string;step_by_step?:string})=>!q.answer&&!q.step_by_step));
+  const saved=db.prepare('SELECT questions FROM assessments WHERE id=?').get(started.data.id) as {questions:string};
+  const answer=JSON.parse(saved.questions)[0].answer;
+  const result=await request(`/assessment/${started.data.id}/submit`,{answers:{[started.data.questions[0].id]:answer}});
+  assert.equal(result.status,200);
+  assert.equal(result.data.score,1);
+  assert.ok(result.data.review[0].step_by_step);
+});

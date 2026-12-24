@@ -6,12 +6,13 @@ import type { Express, Request } from 'express';
 import type Database from 'libsql';
 import type { DatabaseSync } from 'node:sqlite';
 import { examDurations, examQuestionCount } from './src/exam-format.ts';
+import { readyTopics, selectReadyChallenge, type ReadyBankQuestion } from './readyChallenge.ts';
 
 type Question = { kind?:string; penalty?:number; id: string; question: string; answer: string; options?: string[]; topic: string; subject: string; difficulty: string; step_by_step?: string };
 type Attempt = { id: string; owner: number; category: string; duration: number; deadline: number; questions: string; answers: string; events: string; status: string; reason: string; created: number };
 const eventTypes = new Set(['look-away', 'no-face', 'multiple-faces', 'noise', 'tab-switch', 'fullscreen-exit', 'device-lost']);
 
-export function registerAssessments(app: Express, db: Database.Database | DatabaseSync, account: (req: Request) => { id: number } | null, match: (a: string, b: string) => boolean, aiFeedback: (prompt: string) => Promise<string>, gateModel: Model) {
+export function registerAssessments(app: Express, db: Database.Database | DatabaseSync, account: (req: Request) => { id: number } | null, match: (a: string, b: string) => boolean, aiFeedback: (prompt: string) => Promise<string>, gateModel: Model, readyBank: readonly ReadyBankQuestion[] = []) {
   db.exec(`CREATE TABLE IF NOT EXISTS assessments (id TEXT PRIMARY KEY, owner INTEGER NOT NULL, category TEXT NOT NULL, duration INTEGER NOT NULL, deadline INTEGER NOT NULL, questions TEXT NOT NULL, answers TEXT NOT NULL DEFAULT '{}', events TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'active', reason TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS question_reports (owner INTEGER NOT NULL, exam TEXT NOT NULL, question TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(owner,exam,question))`);
   db.exec(`CREATE TABLE IF NOT EXISTS challenge_checkpoints (owner INTEGER PRIMARY KEY, request_key TEXT NOT NULL, checkpoint TEXT NOT NULL, expires INTEGER NOT NULL)`);
@@ -83,6 +84,34 @@ export function registerAssessments(app: Express, db: Database.Database | Databa
   app.get('/api/assessment/prepare-status',(req,res)=>{
     const state=preparation.get(account(req)!.id);
     res.json({ok:true,active:generating.has(account(req)!.id),verified:state?.verified??0,total:state?.total??0});
+  });
+  app.get('/api/assessment/ready-topics',(req,res)=>{
+    const category=String(req.query.category||'');
+    const track=category==='gate'?String(req.query.track||'Mixed'):'';
+    if(!isCategory(category)||category==='gate'&&!['Mixed',...tracks].includes(track)){
+      res.status(400).json({ok:false,error:'Choose a valid category and track.'});return;
+    }
+    res.json({ok:true,topics:readyTopics(readyBank,category,track)});
+  });
+  app.post('/api/assessment/prepare-ready',(req,res)=>{
+    const owner=account(req)!.id;
+    const category=req.body?.category;
+    const duration=req.body?.duration;
+    const track=category==='gate'?(req.body?.track??'Mixed'):'';
+    const penalty=category==='gate'&&req.body?.negative!==false;
+    const topic=String(req.body?.topic||'').trim();
+    if(!isCategory(category)||!examDurations.includes(duration)||category==='gate'&&!['Mixed',...tracks].includes(track)){
+      res.status(400).json({ok:false,error:'Choose a valid category, track, and duration.'});return;
+    }
+    if(generating.has(owner)){res.status(409).json({ok:false,error:'Wait for the current preparation to finish.'});return;}
+    const past=(db.prepare('SELECT questions FROM assessments WHERE owner=? AND category=? ORDER BY created DESC LIMIT 5').all(owner,category) as {questions:string}[])
+      .flatMap(row=>(JSON.parse(row.questions) as Question[]).map(q=>q.question));
+    try{
+      const questions=selectReadyChallenge(readyBank,category,track,penalty,examQuestionCount(duration),past,topic);
+      const token=crypto.randomUUID();
+      drafts.set(owner,{token,category,track,penalty,duration,questions,expires:Date.now()+20*60000});
+      res.json({ok:true,token,count:questions.length,mode:'ready'});
+    }catch(error){res.status(503).json({ok:false,error:error instanceof Error?error.message:'Could not prepare a ready question set.'});}
   });
   app.post(['/api/assessment/prepare','/api/assessment/prepare-gate'], async (req,res) => {
     const owner=account(req)!.id;

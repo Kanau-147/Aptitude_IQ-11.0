@@ -75,6 +75,11 @@
 .question-review .lab-focus{overflow-wrap:anywhere}
 .preparation-status{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:11px 12px;border-radius:10px;background:#e9f3f7;color:#245773;font-size:12px;line-height:1.5}
 .preparation-status svg{margin-top:1px}
+.ready-challenge-button{width:100%;margin-top:10px;border-color:#bdd6d8;background:#e9f4f5;color:#245c68;font-weight:750}
+.ready-challenge-button:hover:not(:disabled){background:#d9edef}
+.ready-challenge-note{margin-top:8px;color:#637b80;font-size:11px;line-height:1.5}
+.ready-topic-picker{display:block;margin-top:14px;color:#345967;font-size:12px;font-weight:700}
+.ready-topic-picker select{display:block;width:100%;min-height:44px;margin-top:7px;padding:9px 12px;border:1px solid #c5d9dc;border-radius:9px;background:#fff;color:#2d4c59;font-size:13px}
 /* Modern Campus dashboard */
 .content-dashboard{--campus-blue:#265b85;--campus-teal:#087a76;--campus-coral:#c06d4e}
 .content-dashboard>.page-heading h1{font-size:clamp(27px,3vw,41px);line-height:1.18;font-weight:750;letter-spacing:-.045em}
