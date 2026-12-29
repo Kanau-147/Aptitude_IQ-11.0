@@ -15,7 +15,7 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
   const [error, setError] = useState('');
   const [face, setFace] = useState('Camera not connected');
   const [level, setLevel] = useState(0);
-  const [sensitivity, setSensitivity] = useState(0.12);
+  const [sensitivity, setSensitivity] = useState(0.009);
   const threshold = useRef(sensitivity); threshold.current = sensitivity;
   const calibration = useRef<{ yaw: number; pitch: number } | null>(null);
   const sample = useRef<{ yaw: number; pitch: number } | null>(null);
@@ -103,7 +103,7 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
           const data = new Float32Array(analyser.current.fftSize); analyser.current.getFloatTimeDomainData(data);
           const rms = Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length);
           setLevel(Math.min(100, rms * 400));
-          if (activeRef.current && rms > threshold.current) { if (!loudSince) loudSince = now; if (now - loudSince >= 1000) { incident('noise'); loudSince = now; } } else loudSince = 0;
+          if (activeRef.current && rms > threshold.current) { if (!loudSince) loudSince = now; if (now - loudSince >= 500) { incident('noise'); loudSince = now; } } else loudSince = 0;
         }
       } catch { setError('Monitoring paused due to a device error. Reconnect your devices.'); setReady(false); incident('device-lost'); }
     }, 250);

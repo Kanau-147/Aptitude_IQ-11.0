@@ -17,6 +17,7 @@ const ROOT_DIR = process.cwd();
 const KB_DIR = path.resolve(ROOT_DIR, 'rag_aptitude_solver/knowledge_base');
 const PRACTICE_BANK_PATH = path.resolve(ROOT_DIR, 'rag_aptitude_solver/data/practice_bank.json');
 const READY_EXTRA_PATH = path.resolve(ROOT_DIR, 'rag_aptitude_solver/data/ready_challenge_extra.json');
+const OFFLINE_EXPANSION_PATH = path.resolve(ROOT_DIR, 'rag_aptitude_solver/data/offline_challenge_expansion.json');
 const RUNTIME_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.resolve(ROOT_DIR, '.runtime_data');
@@ -25,12 +26,11 @@ const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
 
 const TERMS_VERSION = '2026-04-llm-v1';
 
-type LlmProviderId = 'groq' | 'gemini' | 'openrouter' | 'mistral' | 'ollama';
+type LlmProviderId = 'gemini' | 'openrouter' | 'mistral' | 'ollama';
 
 const SUPPORTED_LLM_PROVIDERS: readonly LlmProviderId[] = [
-  'groq',
-  'ollama',
   'gemini',
+  'ollama',
   'openrouter',
   'mistral',
 ];
@@ -54,33 +54,15 @@ const PROVIDER_CATALOG: Record<LlmProviderId, ProviderMeta> = {
     defaultModel: 'gemma3:4b',
     models: [],
   },
-  groq: {
-    id: 'groq',
-    label: 'Groq',
-    envKey: 'GROQ_API_KEY',
-    modelEnv: 'GROQ_MODEL',
-    defaultModel: 'openai/gpt-oss-120b',
-    baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
-    models: [
-      'openai/gpt-oss-120b',
-      'openai/gpt-oss-20b',
-      'qwen/qwen3-32b',
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
-    ],
-  },
   gemini: {
     id: 'gemini',
     label: 'Google Gemini',
     envKey: 'GEMINI_API_KEY',
     modelEnv: 'GEMINI_MODEL',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-3.5-flash',
     models: [
-      'gemini-4-hydrogen',
+      'gemini-3.5-flash',
       'gemini-3.5-flash-lite',
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-      'gemini-2.5-pro',
     ],
   },
   openrouter: {
@@ -366,7 +348,8 @@ function loadPracticeBank(): PracticeQuestion[] {
     const raw = fs.readFileSync(PRACTICE_BANK_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
     const extra = fs.existsSync(READY_EXTRA_PATH) ? JSON.parse(fs.readFileSync(READY_EXTRA_PATH, 'utf-8')) : [];
-    return Array.isArray(parsed) ? [...parsed,...(Array.isArray(extra)?extra:[])] : [];
+    const offline = fs.existsSync(OFFLINE_EXPANSION_PATH) ? JSON.parse(fs.readFileSync(OFFLINE_EXPANSION_PATH, 'utf-8')) : [];
+    return Array.isArray(parsed) ? [...parsed,...(Array.isArray(extra)?extra:[]),...(Array.isArray(offline)?offline:[])] : [];
   } catch {
     return [];
   }
@@ -650,7 +633,7 @@ function buildDashboard(ownerKey: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Multi-LLM Provider Routing & Automatic Failover (Groq First -> Free Fallbacks)
+// Multi-LLM Provider Routing & Automatic Failover
 // ---------------------------------------------------------------------------
 
 const providerCooldownUntil = new Map<LlmProviderId, number>();
@@ -694,7 +677,7 @@ function normalizeProviderId(raw?: string): LlmProviderId {
   if ((SUPPORTED_LLM_PROVIDERS as readonly string[]).includes(cleaned)) {
     return cleaned as LlmProviderId;
   }
-  return 'groq';
+  return 'gemini';
 }
 
 function inferProviderForModel(modelName: string): LlmProviderId | null {
@@ -737,7 +720,7 @@ function getProviderModels(provider: LlmProviderId, preferredModel?: string): st
 function getPrimaryProviderId(): LlmProviderId {
   const explicit = (process.env.LLM_PROVIDER || '').trim();
   if (explicit) return normalizeProviderId(explicit);
-  return 'groq';
+  return 'gemini';
 }
 
 function buildProviderQueue(opts?: {
@@ -967,7 +950,7 @@ async function callOpenAICompatibleChat(opts: {
 async function transcribeImageWithGemini(imageBase64: string, imageMime: string): Promise<string> {
   if (!isProviderConfigured('gemini') || !imageBase64) return '';
   const ai = getGeminiClient();
-  const visionModels = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash'];
+  const visionModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
   for (const model of visionModels) {
     try {
       const interaction = await ai.interactions.create({
@@ -1018,7 +1001,6 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     gemini_ready: isProviderConfigured('gemini'),
-    groq_ready: isProviderConfigured('groq'),
     any_llm_ready: configured.length > 0,
     configured_providers: configured,
     active_provider: primary,
@@ -1292,7 +1274,7 @@ app.delete('/api/chats/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- AI Tutor Solve Endpoint (Groq-First Multi-LLM Failover + KB RAG) ----
+// ---- AI Tutor Solve Endpoint (Multi-LLM Failover + KB RAG) ----
 
 app.post('/api/solve', async (req, res) => {
   const question = String(req.body?.question || '').trim();
@@ -1321,7 +1303,7 @@ app.post('/api/solve', async (req, res) => {
   if (queue.length === 0) {
     res.status(503).json({
       ok: false,
-      error: 'No AI provider API keys are configured on the server (GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, or MISTRAL_API_KEY).',
+      error: 'No AI provider is configured on the server (GEMINI_API_KEY, OLLAMA_BASE_URL or OLLAMA_API_KEY, OPENROUTER_API_KEY, or MISTRAL_API_KEY).',
     });
     return;
   }

@@ -27,22 +27,23 @@ before(async () => {
 });
 after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); db.close(); fs.rmSync(temp, { recursive: true, force: true }); });
   const realFetch=globalThis.fetch;
-  const variables=['GROQ_API_KEY','MISTRAL_API_KEY','GEMINI_API_KEY','OPENROUTER_API_KEY','OLLAMA_BASE_URL','OLLAMA_API_KEY','OLLAMA_MODEL'];
+  const variables=['LLM_PROVIDER','MISTRAL_API_KEY','MISTRAL_MODEL','GEMINI_API_KEY','OPENROUTER_API_KEY','OLLAMA_BASE_URL','OLLAMA_API_KEY','OLLAMA_MODEL'];
   const configs=variables.map(k=>process.env[k]);
   let mismatch=false;
-  let limitGroq=false,limitMistral=false,mistralCalls=0;
+  let limitMistral=false,limitOpenRouter=false,openRouterCalls=0;
   let authorCalls=0;
   let reviewCalls=0;
   before(()=>{
     for(const k of variables)delete process.env[k];
-    process.env.GROQ_API_KEY='mock-key-only';
+    process.env.LLM_PROVIDER='mistral';
+    process.env.MISTRAL_API_KEY='mock-key-only';
     mock.method(globalThis,'fetch',async (input:RequestInfo|URL,options?:RequestInit)=>{
-      const isGroq=String(input).startsWith('https://api.groq.com/');
       const isMistral=String(input).startsWith('https://api.mistral.ai/');
-      if(!isGroq&&!isMistral)return realFetch(input,options);
-      if(isMistral)mistralCalls++;
-      if(isGroq&&JSON.parse(String(options?.body)).model==='retired-test-model')return Response.json({error:{message:'Model not found'}},{status:404});
-      if((isGroq&&limitGroq)||(isMistral&&limitMistral))return Response.json({error:{message:'Free-tier quota reached'}},{status:429});
+      const isOpenRouter=String(input).startsWith('https://openrouter.ai/');
+      if(!isMistral&&!isOpenRouter)return realFetch(input,options);
+      if(isOpenRouter)openRouterCalls++;
+      if(isMistral&&JSON.parse(String(options?.body)).model==='retired-test-model')return Response.json({error:{message:'Model not found'}},{status:404});
+      if((isMistral&&limitMistral)||(isOpenRouter&&limitOpenRouter))return Response.json({error:{message:'Free-tier quota reached'}},{status:429});
       const prompt=JSON.parse(String(options?.body)).messages.at(-1).content as string;
       const opts=['oak','birch','maple','elm'];
       const blueprint=prompt.match(/Blueprint: (\[[^\n]+\])/);
@@ -274,15 +275,15 @@ describe('Make It Fail',()=>{
 });
 
 it('tries another model when the configured challenge model is rejected',async()=>{
-  const before=process.env.GROQ_MODEL;
-  process.env.GROQ_MODEL='retired-test-model';
+  const before=process.env.MISTRAL_MODEL;
+  process.env.MISTRAL_MODEL='retired-test-model';
   try{
     const result=await request('/assessment/prepare',{category:'puzzles'});
     assert.equal(result.status,200);
     assert.equal(result.data.count,6);
   }finally{
-    if(before===undefined)delete process.env.GROQ_MODEL;
-    else process.env.GROQ_MODEL=before;
+    if(before===undefined)delete process.env.MISTRAL_MODEL;
+    else process.env.MISTRAL_MODEL=before;
   }
 });
 it('reviews a custom Make It Fail question through the configured tutor provider',async()=>{
@@ -291,8 +292,8 @@ it('reviews a custom Make It Fail question through the configured tutor provider
   assert.match(reply.data.answer,/area 6/);
 });
 it('prepares a verified challenge with Gemini Interactions as the only configured provider',async()=>{
-  const old=process.env.GROQ_API_KEY;
-  delete process.env.GROQ_API_KEY;
+  const old=process.env.MISTRAL_API_KEY;
+  delete process.env.MISTRAL_API_KEY;
   process.env.GEMINI_API_KEY='mock-gemini-only';
   const client=new GoogleGenAI({apiKey:'dummy'});
   const calls=mock.method(Object.getPrototypeOf(client.interactions),'create',async ({input}:{input:string})=>{
@@ -309,21 +310,22 @@ it('prepares a verified challenge with Gemini Interactions as the only configure
     assert.equal(calls.mock.callCount(),2);
   }finally{
     calls.mock.restore();
-    process.env.GROQ_API_KEY=old!;
+    if(old===undefined)delete process.env.MISTRAL_API_KEY;
+    else process.env.MISTRAL_API_KEY=old;
     delete process.env.GEMINI_API_KEY;
   }
 });
 it('switches providers on quota errors and reports when all are limited without starting an exam',async()=>{
-  process.env.MISTRAL_API_KEY='mock-fallback';
+  process.env.OPENROUTER_API_KEY='mock-fallback';
   try{
-    limitGroq=true;
+    limitMistral=true;
     const switched=await request('/assessment/prepare',{category:'quantitative'});
     assert.equal(switched.status,200);
-    assert.ok(mistralCalls>=2);
+    assert.ok(openRouterCalls>=2);
     const answer=await request('/solve',{question:'What unit should I use in the final answer?',history:[{role:'user',text:'Find speed for 180 km in 3 hours.'},{role:'assistant',text:'180 divided by 3 is 60.'}]});
     assert.equal(answer.status,200);
     assert.match(answer.data.failover_notice,/reached its limit/i);
-    limitMistral=true;
+    limitOpenRouter=true;
     const limited=await request('/assessment/prepare',{category:'mixed'});
     assert.equal(limited.status,503);
     assert.match(limited.data.error,/quota or rate limit/);
@@ -332,7 +334,9 @@ it('switches providers on quota errors and reports when all are limited without 
     const history=(await request('/assessment/history')).data.attempts;
     assert.ok(history.every((a:{status:string})=>a.status==='submitted'));
   }finally{
-    delete process.env.MISTRAL_API_KEY;
+    limitMistral=false;
+    limitOpenRouter=false;
+    delete process.env.OPENROUTER_API_KEY;
   }
 });
 

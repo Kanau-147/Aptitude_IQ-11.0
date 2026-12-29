@@ -67,24 +67,23 @@ describe('AptitudeIQ HTTP API', () => {
     assert.equal(bootRes.status, 200);
     const boot = await bootRes.json();
     assert.equal(boot.ok, true);
-    assert.equal(boot.active_provider, 'groq');
-    assert.ok(Array.isArray(boot.providers) && boot.providers.length === 5);
-    assert.equal(boot.providers[0].id, 'groq');
+    assert.equal(boot.active_provider, 'gemini');
+    assert.ok(Array.isArray(boot.providers) && boot.providers.length === 4);
+    assert.equal(boot.providers[0].id, 'gemini');
     assert.ok(Array.isArray(boot.subjects) && boot.subjects.length > 0);
     assert.ok(boot.subject_topics && typeof boot.subject_topics === 'object');
   });
 
-  it('orders Groq first and supports failover across all 5 LLM providers', () => {
+  it('orders Gemini first and supports failover across all 4 LLM providers', () => {
     assert.deepEqual([...serverModule.SUPPORTED_LLM_PROVIDERS], [
-      'groq',
-      'ollama',
       'gemini',
+      'ollama',
       'openrouter',
       'mistral',
     ]);
     const defaultQueue = serverModule.buildProviderQueue({ onlyConfigured: false });
-    assert.equal(defaultQueue[0].provider, 'groq');
-    assert.equal(defaultQueue[0].models[0], 'openai/gpt-oss-120b');
+    assert.equal(defaultQueue[0].provider, 'gemini');
+    assert.equal(defaultQueue[0].models[0], 'gemini-3.5-flash');
 
     const pickedOpenRouter = serverModule.buildProviderQueue({
       preferredProvider: 'openrouter',
@@ -93,7 +92,7 @@ describe('AptitudeIQ HTTP API', () => {
     });
     assert.equal(pickedOpenRouter[0].provider, 'openrouter');
     assert.equal(pickedOpenRouter[0].models[0], 'deepseek/deepseek-r1-0528:free');
-    assert.equal(pickedOpenRouter[1].provider, 'groq');
+    assert.equal(pickedOpenRouter[1].provider, 'gemini');
   });
   it('sends Ollama chat requests to the configured endpoint', async()=>{
     const oldUrl=process.env.OLLAMA_BASE_URL;

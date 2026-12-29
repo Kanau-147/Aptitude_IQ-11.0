@@ -6,6 +6,7 @@ import { readyTopics, selectReadyChallenge, type ReadyBankQuestion } from '../re
 const bank=[
   ...JSON.parse(fs.readFileSync(new URL('../rag_aptitude_solver/data/practice_bank.json',import.meta.url),'utf8')),
   ...JSON.parse(fs.readFileSync(new URL('../rag_aptitude_solver/data/ready_challenge_extra.json',import.meta.url),'utf8')),
+  ...JSON.parse(fs.readFileSync(new URL('../rag_aptitude_solver/data/offline_challenge_expansion.json',import.meta.url),'utf8')),
 ] as ReadyBankQuestion[];
 
 for(const [category,track] of [
@@ -23,11 +24,38 @@ for(const [category,track] of [
   });
 }
 
-test('a selected topic is included before related topics fill the set',()=>{
+test('a selected topic fills the challenge',()=>{
   const topics=readyTopics(bank,'quantitative','');
   assert.ok(topics.length>15);
   const focus='Ages';
   const questions=selectReadyChallenge(bank,'quantitative','',false,15,[],focus);
   assert.equal(questions.length,15);
-  assert.equal(questions.filter(q=>q.topic===focus).length,topics.find(item=>item.topic===focus)?.count);
+  assert.equal(questions.filter(q=>q.topic===focus).length,15);
+});
+
+test('all offline topics have at least 50 eligible solved questions',()=>{
+  const counts=new Map<string,number>();
+  for(const q of bank){
+    if(q.approval_status==='approved'&&q.step_by_step?.trim()){
+      const key=`${q.subject}:${q.topic}`;
+      counts.set(key,(counts.get(key)||0)+1);
+    }
+  }
+  assert.equal(counts.size,49);
+  assert.ok([...counts.values()].every(count=>count>=50));
+});
+
+test('every topic can fill a 30-question offline challenge by itself',()=>{
+  const selections:[string,string][]=[['quantitative',''],['reasoning',''],['verbal',''],['gate','Engineering Mathematics']];
+  let checked=0;
+  for(const [category,track] of selections){
+    for(const {topic} of readyTopics(bank,category,track)){
+      const questions=selectReadyChallenge(bank,category,track,false,30,[],topic);
+      assert.equal(questions.length,30,topic);
+      assert.ok(questions.every(q=>q.topic===topic),topic);
+      assert.equal(new Set(questions.map(q=>q.question)).size,30,topic);
+      checked++;
+    }
+  }
+  assert.ok(checked>=47);
 });
