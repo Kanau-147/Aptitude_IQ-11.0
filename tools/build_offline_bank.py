@@ -887,6 +887,80 @@ def _(n):
     premise,answer,*wrong=INFERENCES[n%10]
     return item(f'Read the statements: {premise} Which conclusion necessarily follows?',answer,f'The statements directly imply: {answer}.',[answer,*wrong])
 
+@family('age_equation')
+def _(n):
+    child=7+iv(n);parent=child+28;after=iv(n)+2
+    return item(f'In {after} years a parent aged {parent} today will be how many years older than a child aged {child} today?',28,f'Both ages increase by {after}; their difference remains {parent}-{child}=28.')
+@family('percentage_reverse_discount')
+def _(n):
+    original=200*iv(n);discount=25;paid=original*3//4
+    return item(f'After a 25% discount, a book costs {paid} rupees. Find its marked price.',original,f'Paid price is 75% of marked price; {paid}/0.75={original}.')
+@family('ap_two_terms')
+def _(n):
+    first=iv(n)+2;difference=iv(n)+1;third=first+2*difference;seventh=first+6*difference
+    return item(f'An AP has third term {third} and seventh term {seventh}. Find its common difference.',difference,f'Four steps separate terms 3 and 7, so d=({seventh}-{third})/4={difference}.')
+@family('circle_area')
+def _(n):
+    radius=7*iv(n);area=22*radius*radius//7
+    return item(f'Find the area of a circle with radius {radius} cm using π=22/7.',area,f'Area=πr²=(22/7)×{radius}²={area} cm².')
+@family('quadratic_evaluate')
+def _(n):
+    a=iv(n)+1;b=iv(n)+2;x=3;value=a*x*x+b*x+1
+    return item(f'For f(x)={a}x²+{b}x+1, find f(3).',value,f'f(3)={a}×9+{b}×3+1={value}.')
+@family('limit_difference_quotient')
+def _(n):
+    a=iv(n)+2
+    return item(f'Evaluate lim(h→0) [({a}+h)²−{a}²]/h.',2*a,f'Expand numerator to 2×{a}h+h²; divide by h and let h→0 to get {2*a}.')
+@family('laplace_t_squared')
+def _(n):
+    a=iv(n)+1
+    return item(f'Find Laplace transform of {a}t² at s=1.',2*a,f'L{{t²}}=2/s³; at s=1, {a}×2={2*a}.')
+@family('conditional_probability')
+def _(n):
+    k=iv(n)+2
+    return item(f'A bag has {k} red and {k} blue beads. Given that the bead drawn is not blue, what is the probability it is red as a percent?',100,'Only red beads remain under the condition; conditional probability is 1=100%.')
+@family('clock_overlap')
+def _(n):
+    h=iv(n)+1
+    return item(f'The minute hand turns through how many degrees during {h} quarter-hours?',90*h,f'Each quarter-hour is 90°; {h}×90={90*h}°.')
+@family('mixture_weighted_price')
+def _(n):
+    low=20+2*iv(n);high=low+12
+    return item(f'Mix 1 kg of grain at {low} rupees/kg with 2 kg at {high} rupees/kg. Find price per kg of the blend.',low+8,f'Weighted price=({low}+2×{high})/3={low+8}.')
+@family('alphabet_triplets')
+def _(n):
+    start=iv(n);a=chr(65+start);b=chr(65+start+3);c=chr(65+start+6);d=chr(65+start+9)
+    return item(f'Continue the letter series {a}, {b}, {c}, __.',d,f'Advance three letters each step: {c}→{d}.',[d,c,chr(65+start+8),chr(65+start+10)])
+@family('triangular_series')
+def _(n):
+    k=iv(n)+2;terms=[j*(j+1)//2 for j in range(k,k+4)]
+    return item(f'Continue the triangular-number series {terms[0]}, {terms[1]}, {terms[2]}, __.',terms[3],f'Triangular number T_m=m(m+1)/2; next T_{k+3}={terms[3]}.')
+@family('logic_inverse')
+def _(n):
+    k=iv(n)+2
+    return item(f'If a number is divisible by {2*k}, it is even. Is the converse “every even number is divisible by {2*k}” always true?', 'No',f'2 is even but is not divisible by {2*k}.',['Yes','No','Only for prime numbers','Only for negative numbers'])
+@family('verbal_punctuation')
+def _(n):
+    names=['Mira','Ravi','Sara','Arun','Nina','Dev','Leela','Kabir','Anu','Tara'];name=names[n%10]
+    correct=f'{name}, please read the question.'
+    return item(f'Choose the correctly punctuated direct address to {name}.',correct,'A name used in direct address is followed by a comma.',[correct,f'{name} please read the question.',f'{name} please, read the question.',f'{name}; please read the question.'])
+@family('set_intersection')
+def _(n):
+    both=iv(n)+1;only_a=iv(n)+2;only_b=iv(n)+3
+    return item(f'A Venn diagram has {only_a} in A only, {only_b} in B only, and {both} in both. Find |A∩B|.',both,f'The intersection is the shared region, which contains {both} elements.')
+@family('gcd_lcm_product')
+def _(n):
+    a=6*iv(n);b=15*iv(n);h=3*iv(n)
+    return item(f'Two positive integers are {a} and {b}, with HCF {h}. Find their LCM.',a*b//h,f'HCF×LCM=product; LCM={a}×{b}/{h}={a*b//h}.')
+@family('simple_interest_difference')
+def _(n):
+    principal=1000*iv(n);rate=5+iv(n)
+    return item(f'At {rate}% simple interest, how much extra interest does {principal} rupees earn by staying invested 3 years instead of 2?',principal*rate//100,f'The extra year earns P×R/100={principal}×{rate}/100={principal*rate//100}.')
+@family('coordinate_triangle_area')
+def _(n):
+    base=2*(iv(n)+2);height=iv(n)+3
+    return item(f'Find area of triangle with coordinates (0,0), ({base},0), and (0,{height}).',base*height//2,f'Axis-aligned base={base} and height={height}; area={base}×{height}/2={base*height//2}.')
+
 TOPIC_FAMILIES = {
 ('Logical Reasoning','Alphabet Series'): 'alphabet_next alphabet_skip alphabet_position alphabet_reverse alphabet_shift',
 ('Logical Reasoning','Critical Reasoning and Logic'): 'logic_implication logic_counterexample logic_conjunction logic_disjunction logic_transitive',
@@ -939,19 +1013,72 @@ TOPIC_FAMILIES = {
 ('Verbal Aptitude','Verbal Ability'): 'verbal_synonym verbal_antonym verbal_agreement verbal_preposition verbal_inference',
 }
 
+EXTRA_TOPIC_FAMILIES = {
+('Logical Reasoning','Alphabet Series'):'alphabet_triplets',
+('Logical Reasoning','Critical Reasoning and Logic'):'logic_inverse',
+('Logical Reasoning','Data Sufficiency and Cubes'):'logic_inverse',
+('Logical Reasoning','Logical Reasoning'):'logic_inverse',
+('Logical Reasoning','Number Series'):'triangular_series',
+('Mathematics','Arithmetic Progressions'):'ap_two_terms',
+('Mathematics','Coordinate Geometry'):'coordinate_triangle_area',
+('Mathematics','Differential Equations and Vectors'):'vector_cross',
+('Mathematics','Discrete Mathematics and Distributions'):'conditional_probability',
+('Mathematics','Discrete Structures and OR'):'set_union',
+('Mathematics','Engineering Calculus and Special Functions'):'limit_difference_quotient',
+('Mathematics','Engineering Statistics and Markov Chains'):'poisson_mean',
+('Mathematics','Geometry'):'circle_area',
+('Mathematics','Integrals and Applications'):'trapezoid_rule',
+('Mathematics','Laplace and Fourier Transforms'):'laplace_t_squared',
+('Mathematics','Limits and Derivatives'):'limit_difference_quotient',
+('Mathematics','Linear Algebra and Eigenvalues'):'matrix_inverse_det',
+('Mathematics','Linear Equations'):'direct_variation',
+('Mathematics','Matrices and Determinants'):'eigen_sum',
+('Mathematics','Mensuration'):'circle_area',
+('Mathematics','Multivariable and Vector Calculus'):'vector_sum',
+('Mathematics','Numerical Methods and Complex Analysis'):'limit_difference_quotient',
+('Mathematics','Probability'):'conditional_probability',
+('Mathematics','Quadratic Equations'):'quadratic_evaluate',
+('Mathematics','Sets, Relations and Functions'):'set_intersection',
+('Mathematics','Statistics'):'weighted_mean',
+('Mathematics','Trigonometry and Heights and Distances'):'coordinate_distance',
+('Quantitative Aptitude','Ages'):'age_equation',
+('Quantitative Aptitude','Averages'):'variance',
+('Quantitative Aptitude','Clocks and Calendars'):'clock_overlap',
+('Quantitative Aptitude','Compound Interest'):'pct_change',
+('Quantitative Aptitude','Data Interpretation'):'weighted_mean',
+('Quantitative Aptitude','HCF and LCM'):'gcd_lcm_product',
+('Quantitative Aptitude','Linear Word Problems'):'direct_variation',
+('Quantitative Aptitude','Logarithms, Surds and Venn Diagrams'):'set_intersection',
+('Quantitative Aptitude','Mensuration'):'circle_area',
+('Quantitative Aptitude','Mixtures and Allegations'):'mixture_weighted_price',
+('Quantitative Aptitude','Number System & Fractions'):'square_root',
+('Quantitative Aptitude','Percentages'):'percentage_reverse_discount',
+('Quantitative Aptitude','Permutations and Combinations'):'sample_space',
+('Quantitative Aptitude','Pipes and Cisterns'):'inverse_variation',
+('Quantitative Aptitude','Probability'):'conditional_probability',
+('Quantitative Aptitude','Profit and Loss'):'percentage_reverse_discount',
+('Quantitative Aptitude','Ratio and Proportion'):'ratio_scale',
+('Quantitative Aptitude','Simple Interest'):'simple_interest_difference',
+('Quantitative Aptitude','Stocks, Shares and Races'):'profit_percent',
+('Quantitative Aptitude','Time and Work'):'pipe_drain',
+('Quantitative Aptitude','Time, Speed and Distance'):'race_time',
+('Verbal Aptitude','Verbal Ability'):'verbal_punctuation',
+}
+
 def build():
     assert set(TOPIC_FAMILIES)==set(TOPICS), (set(TOPICS)-set(TOPIC_FAMILIES),set(TOPIC_FAMILIES)-set(TOPICS))
+    assert set(EXTRA_TOPIC_FAMILIES)==set(TOPICS)
     output=[]
     for subject,topic in TOPICS:
-        names=TOPIC_FAMILIES[(subject,topic)].split()
-        assert len(names)==5 and len(set(names))==5
+        names=TOPIC_FAMILIES[(subject,topic)].split()+[EXTRA_TOPIC_FAMILIES[(subject,topic)]]
+        assert len(names)==6 and len(set(names))==6,(subject,topic,names)
         for family_index,name in enumerate(names):
             assert name in FAMILIES,name
             for variant in range(10):
                 question,answer,working,kind,options=FAMILIES[name](variant)
                 assert question and answer and working
                 record={'id':f'offline-{TOPICS.index((subject,topic)):02d}-{family_index}-{variant}',
-                        'subject':subject,'topic':topic,'difficulty':['Easy','Medium','Hard'][family_index%3],
+                        'subject':subject,'topic':topic,'difficulty':'Hard' if family_index==5 else ['Easy','Medium','Hard'][family_index%3],
                         'question_type':kind,'question':question,'answer':answer,'step_by_step':working,
                         'source':'authored_offline_bank','approval_status':'approved'}
                 if options: record['options']=options

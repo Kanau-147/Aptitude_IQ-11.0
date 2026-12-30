@@ -100,14 +100,18 @@ export function registerAssessments(app: Express, db: Database.Database | Databa
     const track=category==='gate'?(req.body?.track??'Mixed'):'';
     const penalty=category==='gate'&&req.body?.negative!==false;
     const topic=String(req.body?.topic||'').trim();
+    const requestedCount=req.body?.count===undefined?examQuestionCount(duration):Number(req.body.count);
     if(!isCategory(category)||!examDurations.includes(duration)||category==='gate'&&!['Mixed',...tracks].includes(track)){
       res.status(400).json({ok:false,error:'Choose a valid category, track, and duration.'});return;
+    }
+    if(![10,15,20,30,40,50].includes(requestedCount)){
+      res.status(400).json({ok:false,error:'Choose 10, 15, 20, 30, 40, or 50 questions.'});return;
     }
     if(generating.has(owner)){res.status(409).json({ok:false,error:'Wait for the current preparation to finish.'});return;}
     const past=(db.prepare('SELECT questions FROM assessments WHERE owner=? AND category=? ORDER BY created DESC LIMIT 5').all(owner,category) as {questions:string}[])
       .flatMap(row=>(JSON.parse(row.questions) as Question[]).map(q=>q.question));
     try{
-      const questions=selectReadyChallenge(readyBank,category,track,penalty,examQuestionCount(duration),past,topic);
+      const questions=selectReadyChallenge(readyBank,category,track,penalty,requestedCount,past,topic);
       const token=crypto.randomUUID();
       drafts.set(owner,{token,category,track,penalty,duration,questions,expires:Date.now()+20*60000});
       res.json({ok:true,token,count:questions.length,mode:'ready'});

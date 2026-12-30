@@ -51,23 +51,29 @@ export function selectReadyChallenge(bank:readonly ReadyBankQuestion[],category:
   const buckets=[...groups.values()];
   for(let i=buckets.length-1;i>0;i--){const j=randomInt(i+1);[buckets[i],buckets[j]]=[buckets[j],buckets[i]];}
   for(const bucket of buckets){
+    for(let i=bucket.length-1;i>0;i--){const j=randomInt(i+1);[bucket[i],bucket[j]]=[bucket[j],bucket[i]];}
     bucket.sort((a,b)=>Number(old.has(a.question.toLowerCase()))-Number(old.has(b.question.toLowerCase())));
   }
   const selected:ReadyBankQuestion[]=[];
+  const selectedStems=new Set<string>();
   if(focusTopic){
-    const focused=pool.filter(q=>q.topic===focusTopic)
+    const focused=pool.filter(q=>q.topic===focusTopic);
+    for(let i=focused.length-1;i>0;i--){const j=randomInt(i+1);[focused[i],focused[j]]=[focused[j],focused[i]];}
+    focused
       .sort((a,b)=>Number(old.has(a.question.toLowerCase()))-Number(old.has(b.question.toLowerCase())));
-    selected.push(...focused.slice(0,count));
+    for(const q of focused){if(selectedStems.has(q.question))continue;selected.push(q);selectedStems.add(q.question);if(selected.length===count)break;}
     for(const bucket of buckets){
       for(let i=bucket.length-1;i>=0;i--)if(selected.includes(bucket[i]))bucket.splice(i,1);
     }
   }
   while(selected.length<count){
+    const before=selected.length;
     for(const bucket of buckets){
       const next=bucket.shift();
-      if(next)selected.push(next);
+      if(next&&!selectedStems.has(next.question)){selected.push(next);selectedStems.add(next.question);}
       if(selected.length===count)break;
     }
+    if(selected.length===before&&buckets.every(bucket=>bucket.length===0))throw new Error('Not enough distinct questions are available for this selection. Choose a shorter assessment.');
   }
   return selected.map(q=>({
     id:randomUUID(),question:q.question,answer:q.answer,options:q.question_type==='mcq'?q.options:[],

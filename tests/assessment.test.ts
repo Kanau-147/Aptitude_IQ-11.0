@@ -364,13 +364,13 @@ it('starts and scores a complete ready challenge without exposing its answer key
   const listed=await request('/assessment/ready-topics?category=gate&track=Spatial');
   assert.equal(listed.status,200);
   assert.ok(listed.data.topics.some((item:{topic:string})=>item.topic==='Mensuration'));
-  const draft=await request('/assessment/prepare-ready',{category:'gate',track:'Spatial',duration:30,negative:true,topic:'Mensuration'});
+  const draft=await request('/assessment/prepare-ready',{category:'gate',track:'Spatial',duration:30,negative:true,topic:'Mensuration',count:50});
   assert.equal(draft.status,200);
-  assert.equal(draft.data.count,30);
+  assert.equal(draft.data.count,50);
   assert.equal(draft.data.mode,'ready');
   const started=await request('/assessment/start',{category:'gate',track:'Spatial',duration:30,negative:true,draft:draft.data.token});
   assert.equal(started.status,200);
-  assert.equal(started.data.questions.length,30);
+  assert.equal(started.data.questions.length,50);
   assert.ok(started.data.questions.some((q:{topic:string})=>q.topic==='Mensuration'));
   assert.ok(started.data.questions.every((q:{answer?:string;step_by_step?:string})=>!q.answer&&!q.step_by_step));
   const saved=db.prepare('SELECT questions FROM assessments WHERE id=?').get(started.data.id) as {questions:string};
