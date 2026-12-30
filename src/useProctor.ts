@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { measureFace, visualIssue, type FaceSignal } from './proctorSignals';
 
 export function useProctor(onIncident: (type: string) => void, active: boolean) {
   const video = useRef<HTMLVideoElement | null>(null);
@@ -15,10 +16,10 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
   const [error, setError] = useState('');
   const [face, setFace] = useState('Camera not connected');
   const [level, setLevel] = useState(0);
-  const [sensitivity, setSensitivity] = useState(0.009);
+  const [sensitivity, setSensitivity] = useState(0.006);
   const threshold = useRef(sensitivity); threshold.current = sensitivity;
-  const calibration = useRef<{ yaw: number; pitch: number } | null>(null);
-  const sample = useRef<{ yaw: number; pitch: number } | null>(null);
+  const calibration = useRef<FaceSignal | null>(null);
+  const sample = useRef<FaceSignal | null>(null);
   const lastIncident = useRef(0);
   const starting = useRef(false);
   const generation = useRef(0);
@@ -34,8 +35,8 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
   }, []);
   const incident = useCallback((type: string) => {
     const now = Date.now();
-    if (!activeRef.current || now - lastIncident.current < 1000) return;
-    lastIncident.current = now; callback.current(type);
+    if (!activeRef.current || now - lastIncident.current < 1000) return false;
+    lastIncident.current = now; callback.current(type); return true;
   }, []);
 
   const connect = async () => {
@@ -44,7 +45,7 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
     const currentGeneration = generation.current;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access requires localhost or HTTPS.');
-      const acquired = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: true } });
+      const acquired = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
       if (generation.current !== currentGeneration) { acquired.getTracks().forEach(t => t.stop()); return; }
       stream.current = acquired;
       for (const track of stream.current.getTracks()) track.onended = () => { setReady(false); setCalibrated(false); setError('A camera or microphone was disconnected. Reconnect your devices.'); incident('device-lost'); };
@@ -53,7 +54,9 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
       audio.current = new AudioContext(); await audio.current.resume();
       if (generation.current !== currentGeneration) return;
       analyser.current = audio.current.createAnalyser(); analyser.current.fftSize = 1024;
-      audio.current.createMediaStreamSource(stream.current).connect(analyser.current);
+      const highpass = audio.current.createBiquadFilter(); highpass.type = 'highpass'; highpass.frequency.value = 85;
+      const lowpass = audio.current.createBiquadFilter(); lowpass.type = 'lowpass'; lowpass.frequency.value = 3400;
+      audio.current.createMediaStreamSource(stream.current).connect(highpass).connect(lowpass).connect(analyser.current);
       const files = await FilesetResolver.forVisionTasks('/models/wasm');
       if (generation.current !== currentGeneration) return;
       const detector = await FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 2, outputFacialTransformationMatrixes: true });
@@ -75,7 +78,8 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
 
   useEffect(() => {
     if (!ready) return;
-    let faceIssue = ''; let badFaceSince = 0; let loudSince = 0; let previousTime = -1;
+    let faceIssue = ''; let badFaceSince = 0; let faceClearSince = 0; let faceWarned = false;
+    let soundSince = 0; let soundLastAbove = 0; let soundWarned = false; let previousTime = -1;
     const timer = window.setInterval(() => {
       try {
         if (!video.current || video.current.readyState < 2 || !model.current) return;
@@ -87,23 +91,29 @@ export function useProctor(onIncident: (type: string) => void, active: boolean) 
         let issue = count === 0 ? 'no-face' : count > 1 ? 'multiple-faces' : '';
         const matrix = result.facialTransformationMatrixes?.[0]?.data;
         if (count === 1 && matrix) {
-          const yaw = Math.atan2(matrix[8], matrix[10]);
-          const pitch = Math.atan2(-matrix[9], Math.hypot(matrix[8], matrix[10]));
-          sample.current = { yaw, pitch };
+          sample.current = measureFace(result.faceLandmarks[0], matrix, video.current.videoWidth, video.current.videoHeight);
           const base = calibration.current;
-          if (activeRef.current && base && (Math.abs(yaw - base.yaw) > 0.5 || Math.abs(pitch - base.pitch) > 0.45)) issue = 'look-away';
+          if (activeRef.current && base && sample.current) issue = visualIssue(sample.current, base);
         } else sample.current = null;
-        setFace(issue === 'no-face' ? 'Face not visible' : issue === 'multiple-faces' ? 'Multiple faces detected' : issue ? 'Look toward the screen' : 'Face detected');
+        setFace(issue === 'no-face' ? 'Face not visible' : issue === 'multiple-faces' ? 'Multiple faces detected' : issue === 'gaze-away' ? 'Look at the screen' : issue === 'head-tilt' ? 'Keep your head upright' : issue ? 'Look toward the screen' : 'Face detected');
         const warningDelay = 1000;
         if (activeRef.current && issue) {
-          if (issue !== faceIssue) { faceIssue = issue; badFaceSince = now; }
-          if (now - badFaceSince >= warningDelay) { incident(issue); badFaceSince = now; }
-        } else faceIssue = '';
+          faceClearSince = 0;
+          if (issue !== faceIssue) { faceIssue = issue; badFaceSince = now; faceWarned = false; }
+          if (!faceWarned && now - badFaceSince >= warningDelay) faceWarned = incident(issue);
+        } else {
+          if (!faceClearSince) faceClearSince = now;
+          if (now - faceClearSince >= 500) { faceIssue = ''; faceWarned = false; }
+        }
         if (analyser.current) {
           const data = new Float32Array(analyser.current.fftSize); analyser.current.getFloatTimeDomainData(data);
           const rms = Math.sqrt(data.reduce((sum, x) => sum + x * x, 0) / data.length);
           setLevel(Math.min(100, rms * 400));
-          if (activeRef.current && rms > threshold.current) { if (!loudSince) loudSince = now; if (now - loudSince >= 500) { incident('noise'); loudSince = now; } } else loudSince = 0;
+          if (activeRef.current && rms > threshold.current) {
+            if (!soundSince) soundSince = now;
+            soundLastAbove = now;
+            if (!soundWarned && now - soundSince >= 500) soundWarned = incident('noise');
+          } else if (now - soundLastAbove >= 1000) { soundSince = 0; soundWarned = false; }
         }
       } catch { setError('Monitoring paused due to a device error. Reconnect your devices.'); setReady(false); incident('device-lost'); }
     }, 250);

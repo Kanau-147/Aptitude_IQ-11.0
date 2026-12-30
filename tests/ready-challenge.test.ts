@@ -33,7 +33,7 @@ test('a selected topic fills the challenge',()=>{
   assert.equal(questions.filter(q=>q.topic===focus).length,15);
 });
 
-test('all offline topics have at least 50 eligible solved questions',()=>{
+test('all offline topics have at least 75 eligible solved questions',()=>{
   const counts=new Map<string,number>();
   for(const q of bank){
     if(q.approval_status==='approved'&&q.step_by_step?.trim()){
@@ -42,18 +42,18 @@ test('all offline topics have at least 50 eligible solved questions',()=>{
     }
   }
   assert.equal(counts.size,49);
-  assert.ok([...counts.values()].every(count=>count>=50));
+  assert.ok([...counts.values()].every(count=>count>=75));
 });
 
-test('every topic can fill a 30-question offline challenge by itself',()=>{
+test('every topic can fill a 50-question offline challenge by itself',()=>{
   const selections:[string,string][]=[['quantitative',''],['reasoning',''],['verbal',''],['gate','Engineering Mathematics']];
   let checked=0;
   for(const [category,track] of selections){
     for(const {topic} of readyTopics(bank,category,track)){
-      const questions=selectReadyChallenge(bank,category,track,false,30,[],topic);
-      assert.equal(questions.length,30,topic);
+      const questions=selectReadyChallenge(bank,category,track,false,50,[],topic);
+      assert.equal(questions.length,50,topic);
       assert.ok(questions.every(q=>q.topic===topic),topic);
-      assert.equal(new Set(questions.map(q=>q.question)).size,30,topic);
+      assert.equal(new Set(questions.map(q=>q.question)).size,50,topic);
       checked++;
     }
   }
