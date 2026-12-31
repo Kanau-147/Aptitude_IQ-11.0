@@ -1,5 +1,6 @@
 import { registerHostedAiGuard } from './hostedAiGuard.ts';
 import { ProviderUnavailable } from './providerStatus.ts';
+import { offlineTutorAnswer } from './offlineTutor.ts';
 import { registerFailureLab } from './failureLab.ts';
 import type {Model} from './gate.ts';
 import 'dotenv/config';
@@ -1301,14 +1302,6 @@ app.post('/api/solve', async (req, res) => {
     onlyConfigured: true,
   });
 
-  if (queue.length === 0) {
-    res.status(503).json({
-      ok: false,
-      error: 'No AI provider is configured on the server (GEMINI_API_KEY, OLLAMA_BASE_URL or OLLAMA_API_KEY, OPENROUTER_API_KEY, or MISTRAL_API_KEY).',
-    });
-    return;
-  }
-
   let extractedPhotoText = '';
   if (imageBase64 && queue[0]?.provider !== 'gemini' && isProviderConfigured('gemini')) {
     extractedPhotoText = await transcribeImageWithGemini(imageBase64, imageMime);
@@ -1321,6 +1314,28 @@ app.post('/api/solve', async (req, res) => {
   const retrievalQuery=isShortFollowUp&&previousQuestion?effectiveQuery+' '+previousQuestion.slice(0,500):effectiveQuery;
   const topK = retrievalQuery.split(/\s+/).length >= 25 ? 10 : 8;
   const kbHits = retrieveKBContext(retrievalQuery || 'aptitude mathematics', topK);
+  const sendOfflineAnswer = () => {
+    const result = offlineTutorAnswer(effectiveQuery, PRACTICE_BANK, kbHits);
+    res.json({
+      ok: true,
+      provider: 'offline',
+      provider_label: 'Local study materials',
+      model: 'verified local content',
+      offline: true,
+      mode,
+      answer: result.answer,
+      citations: result.citations.map(hit => ({
+        source: hit.source,
+        title: hit.title,
+        subject: hit.subject,
+        score: Number(hit.score.toFixed(2)),
+      })),
+    });
+  };
+  if (queue.length === 0) {
+    sendOfflineAnswer();
+    return;
+  }
   const kbContextBlock =
     kbHits.length > 0
       ? kbHits.map((h, i) => `[Source ${i + 1}: ${h.source} | ${h.subject} — ${h.title}]\n${h.text}`).join('\n\n')
@@ -1469,14 +1484,7 @@ ${kbContextBlock}`;
     }
 
     if (!answerText) {
-      if(rateLimitedLabels.length===queue.length){
-        res.status(429).json({ok:false,error:new ProviderUnavailable('limit').message});
-        return;
-      }
-      if (lastErr) {
-        throw lastErr;
-      }
-      res.status(502).json({ ok: false, error: 'All configured AI models returned an empty response. Please try again.' });
+      sendOfflineAnswer();
       return;
     }
 
@@ -1509,7 +1517,8 @@ ${kbContextBlock}`;
       })),
     });
   } catch (err) {
-    res.status(502).json({ ok: false, error: formatLlmError(err) });
+    console.warn('[Tutor fallback]', formatLlmError(err));
+    sendOfflineAnswer();
   }
 });
 

@@ -330,7 +330,9 @@ it('switches providers on quota errors and reports when all are limited without 
     assert.equal(limited.status,503);
     assert.match(limited.data.error,/quota or rate limit/);
     const chat=await request('/solve',{question:'Calculate 2 + 2'});
-    assert.equal(chat.status,429);
+    assert.equal(chat.status,200);
+    assert.equal(chat.data.offline,true);
+    assert.match(chat.data.answer,/Offline study guidance/);
     const history=(await request('/assessment/history')).data.attempts;
     assert.ok(history.every((a:{status:string})=>a.status==='submitted'));
   }finally{
