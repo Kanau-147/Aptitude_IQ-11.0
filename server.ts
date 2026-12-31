@@ -59,10 +59,10 @@ const PROVIDER_CATALOG: Record<LlmProviderId, ProviderMeta> = {
     label: 'Google Gemini',
     envKey: 'GEMINI_API_KEY',
     modelEnv: 'GEMINI_MODEL',
-    defaultModel: 'gemini-3.5-flash',
+    defaultModel: 'gemini-3.5-flash-lite',
     models: [
-      'gemini-3.5-flash',
       'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
     ],
   },
   openrouter: {
@@ -766,6 +766,7 @@ function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 20000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -950,7 +951,7 @@ async function callOpenAICompatibleChat(opts: {
 async function transcribeImageWithGemini(imageBase64: string, imageMime: string): Promise<string> {
   if (!isProviderConfigured('gemini') || !imageBase64) return '';
   const ai = getGeminiClient();
-  const visionModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+  const visionModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
   for (const model of visionModels) {
     try {
       const interaction = await ai.interactions.create({
@@ -1392,7 +1393,7 @@ ${kbContextBlock}`;
 
       for (const candidateModel of entry.models) {
         if (Date.now() > solveDeadline) break;
-        for (let attempt = 0; attempt < 2; attempt += 1) {
+        for (let attempt = 0; attempt < (prov === 'gemini' ? 1 : 2); attempt += 1) {
           try {
             if (prov === 'gemini') {
               const ai = getGeminiClient();

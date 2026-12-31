@@ -83,7 +83,7 @@ describe('AptitudeIQ HTTP API', () => {
     ]);
     const defaultQueue = serverModule.buildProviderQueue({ onlyConfigured: false });
     assert.equal(defaultQueue[0].provider, 'gemini');
-    assert.equal(defaultQueue[0].models[0], 'gemini-3.5-flash');
+    assert.equal(defaultQueue[0].models[0], 'gemini-3.5-flash-lite');
 
     const pickedOpenRouter = serverModule.buildProviderQueue({
       preferredProvider: 'openrouter',
